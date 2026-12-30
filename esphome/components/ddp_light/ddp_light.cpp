@@ -102,7 +102,7 @@ bool DdpLight::get_dimensions(int* w, int* h) const {
 
 const char* DdpLight::get_name() const {
   if (light_state_) {
-    return light_state_->get_name().c_str();
+    return light_state_->get_name_to(name_buf_).c_str();
   }
   return "ddp_light";
 }

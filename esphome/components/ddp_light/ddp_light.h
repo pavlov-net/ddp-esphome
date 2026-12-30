@@ -62,6 +62,8 @@ class DdpLight : public Component, public DdpRenderer {
   // White channel support detection
   bool supports_white_{false};
 
+  mutable char name_buf_[ENTITY_NAME_BUF_SIZE]{};
+
   RAMAllocator<uint8_t> allocator_;
 };
 
