@@ -121,6 +121,12 @@ bool DdpLight::renderer_loop() {
     if (!ddp_active_) {
       ddp_active_ = true;
       was_on_ = light_state_->current_values.is_on();
+      if (!was_on_) {
+        auto call = light_state_->make_call();
+        call.set_state(true);
+        call.set_transition_length(0);
+        call.perform();
+      }
       ESP_LOGD(TAG, "DDP stream %u active (light was %s)", stream_id_, was_on_ ? "ON" : "OFF");
     }
 
