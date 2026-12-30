@@ -53,9 +53,9 @@ void DdpLight::restore_light_() {
   if (light_state_) {
     auto call = light_state_->make_call();
     call.set_state(was_on_);
+    call.set_transition_length(0);
     call.perform();
   }
-  free_buffer_();
 }
 
 void DdpLight::setup() {
@@ -137,6 +137,14 @@ const char* DdpLight::get_name() const {
 // -------- Main-thread render & timeout loop (called from DdpComponent::loop()) --------
 
 bool DdpLight::renderer_loop() {
+  if (!enabled_.load(std::memory_order_acquire)) {
+    frame_ready_.store(false, std::memory_order_release);
+    if (ddp_active_) {
+      restore_light_();
+    }
+    return false;
+  }
+
   const uint32_t now = millis();
 
   if (frame_ready_.exchange(false, std::memory_order_acquire)) {
