@@ -5,7 +5,7 @@ from esphome import codegen as cg
 import esphome.config_validation as cv
 from esphome.components.light.effects import register_addressable_effect
 from esphome.components.light.types import AddressableLightEffect
-from esphome.const import CONF_ID, CONF_NAME, CONF_PORT
+from esphome.const import CONF_ID, CONF_NAME, CONF_PORT, CONF_TIMEOUT
 
 CODEOWNERS = ["@stuartparmenter"]
 DEPENDENCIES = ["network"]
@@ -97,6 +97,7 @@ async def to_code(config):
         cv.Optional(CONF_STREAM): cv.int_range(
             min=1, max=249
         ),  # Optional - auto-generates if not specified
+        cv.Optional(CONF_TIMEOUT, default="0s"): cv.positive_time_period_milliseconds,
     },
 )
 async def ddp_light_effect_to_code(config, effect_id):
@@ -113,6 +114,7 @@ async def ddp_light_effect_to_code(config, effect_id):
     effect = cg.new_Pvariable(effect_id, config[CONF_NAME])
     cg.add(effect.set_parent(parent))
     cg.add(effect.set_stream_id(stream_id))
+    cg.add(effect.set_timeout(config[CONF_TIMEOUT]))
 
     # Register with parent DDP component
     cg.add(parent.register_renderer(effect))

@@ -44,3 +44,5 @@ light:
           name: "DDP RGBW Stream"
           ddp_id: ddp_server
           stream: 1
+          # Optional: revert to normal light color after idle period (0s = hold last frame)
+          timeout: 5s

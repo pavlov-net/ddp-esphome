@@ -6,8 +6,10 @@
 #include "ddp_light_effect.h"
 #include "esphome/components/ddp/ddp_pixel_convert.h"
 #include "esphome/core/log.h"
+#include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
 #include <cstring>
+#include <cinttypes>
 #include <algorithm>
 #include <type_traits>
 
@@ -108,6 +110,14 @@ void DdpLightEffect::start() {
     frame_pixels_ = (size_t)num_leds;
   }
 
+  // Reset frame and timeout state on start
+  frame_ready_.store(false, std::memory_order_release);
+  last_frame_ms_ = 0;
+  // When timeout is enabled, start in fallback state so normal light color
+  // shows immediately until the first DDP frame arrives.
+  timed_out_ = (timeout_ms_ > 0);
+  fallback_color_applied_ = false;
+
   // Detect strip capability for white channel
   auto *it = get_addressable_();
   if (it) {
@@ -137,12 +147,39 @@ void DdpLightEffect::stop() {
 void DdpLightEffect::apply(light::AddressableLight& it, const Color& current_color) {
   // MAIN THREAD CONTEXT - safe to call ESPHome APIs
 
+  const uint32_t now = millis();
+
   // Check if we have a frame ready
   if (!frame_ready_.exchange(false, std::memory_order_acquire)) {
+    if (timeout_ms_ == 0) {
+      return;
+    }
+
+    if (!timed_out_ && (now - last_frame_ms_) >= timeout_ms_) {
+      timed_out_ = true;
+      fallback_color_applied_ = false;
+      ESP_LOGD(TAG, "DDP stream %u timed out after %" PRIu32 "ms, reverting to light color",
+               stream_id_, timeout_ms_);
+    }
+
+    if (timed_out_ && (!fallback_color_applied_ || current_color != last_fallback_color_)) {
+      it.all() = current_color;
+      it.schedule_show();
+      last_fallback_color_ = current_color;
+      fallback_color_applied_ = true;
+    }
     return;
   }
 
   if (!frame_buffer_ || frame_pixels_ == 0) return;
+
+  // Record reception time on the main thread for idle timeout tracking
+  last_frame_ms_ = now;
+  if (timed_out_) {
+    timed_out_ = false;
+    fallback_color_applied_ = false;
+    ESP_LOGD(TAG, "DDP stream %u active", stream_id_);
+  }
 
   // Get LED count
   int num_leds = it.size();
