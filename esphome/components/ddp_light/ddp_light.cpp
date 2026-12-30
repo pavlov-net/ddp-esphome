@@ -109,7 +109,7 @@ const char* DdpLight::get_name() const {
 
 // -------- Main-thread render & timeout loop (called from DdpComponent::loop()) --------
 
-bool DdpLight::loop() {
+bool DdpLight::renderer_loop() {
   const uint32_t now = millis();
 
   if (frame_ready_.exchange(false, std::memory_order_acquire)) {

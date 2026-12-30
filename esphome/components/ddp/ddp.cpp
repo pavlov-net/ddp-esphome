@@ -73,7 +73,7 @@ void DdpComponent::setup() {
 
   for (auto &kv : renderers_) {
     for (auto* renderer : kv.second) {
-      renderer->setup();
+      renderer->renderer_setup();
     }
   }
 
@@ -106,7 +106,7 @@ void DdpComponent::loop() {
 
   for (auto &kv : renderers_) {
     for (auto* renderer : kv.second) {
-      if (renderer->loop()) {
+      if (renderer->renderer_loop()) {
         had_activity = true;
       }
     }

@@ -36,7 +36,7 @@ class DdpLight : public Component, public DdpRenderer {
   uint8_t get_stream_id() const override { return stream_id_; }
   bool get_dimensions(int* w, int* h) const override;
   const char* get_name() const override;
-  bool loop() override;
+  bool renderer_loop() override;
 
  protected:
   light::AddressableLight* get_addressable_() const;
