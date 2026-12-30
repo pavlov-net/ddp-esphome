@@ -71,6 +71,12 @@ void DdpComponent::setup() {
 
   this->set_interval("ddp_net", 500, [this]() { this->ensure_socket_(); });
 
+  for (auto &kv : renderers_) {
+    for (auto* renderer : kv.second) {
+      renderer->setup();
+    }
+  }
+
   ESP_LOGI(TAG, "initialized; waiting for network to open UDP %u", this->port_);
 }
 
@@ -97,6 +103,14 @@ void DdpComponent::dump_config() {
 
 void DdpComponent::loop() {
   bool had_activity = false;
+
+  for (auto &kv : renderers_) {
+    for (auto* renderer : kv.second) {
+      if (renderer->loop()) {
+        had_activity = true;
+      }
+    }
+  }
 
 #if DDP_METRICS
   // Periodic windowed log (every ~2s)

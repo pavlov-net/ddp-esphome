@@ -19,6 +19,7 @@ DdpLightEffect = ddp_ns.class_("DdpLightEffect", AddressableLightEffect)
 CONF_DDP_ID = "ddp_id"
 CONF_STREAM = "stream"
 CONF_METRICS = "metrics"
+CONF_AUTO_START = "auto_start"
 
 # Shared stream ID registry (used by ddp_canvas and ddp_light_effect)
 _used_stream_ids = set()
@@ -98,6 +99,7 @@ async def to_code(config):
             min=1, max=249
         ),  # Optional - auto-generates if not specified
         cv.Optional(CONF_TIMEOUT, default="0s"): cv.positive_time_period_milliseconds,
+        cv.Optional(CONF_AUTO_START, default=False): cv.boolean,
     },
 )
 async def ddp_light_effect_to_code(config, effect_id):
@@ -115,6 +117,7 @@ async def ddp_light_effect_to_code(config, effect_id):
     cg.add(effect.set_parent(parent))
     cg.add(effect.set_stream_id(stream_id))
     cg.add(effect.set_timeout(config[CONF_TIMEOUT]))
+    cg.add(effect.set_auto_start(config[CONF_AUTO_START]))
 
     # Register with parent DDP component
     cg.add(parent.register_renderer(effect))

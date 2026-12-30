@@ -15,7 +15,7 @@ This repository provides a modular set of ESPHome components:
 
 - **`ddp`**: Core UDP server that receives DDP packets and dispatches to renderers
 - **`ddp_canvas`**: LVGL canvas renderer with triple-buffering support
-- **`ddp_light_effect`**: AddressableLight effect for RGB/RGBW LED strips (supports optional `timeout` to revert to the normal light color when no DDP frames arrive; default `0s` holds the last frame)
+- **`ddp_light_effect`**: AddressableLight effect for RGB/RGBW LED strips (supports optional `timeout` to revert when no DDP frames arrive and `auto_start` for WLED-style automatic override/restore)
 - **`media_proxy_control`**: WebSocket client for orchestrating media playback (images, videos, etc.) via the [media-proxy server](https://github.com/stuartparmenter/media-proxy)
 
 > Requires **ESPHome 2026.4.0 or newer** (which bundles LVGL 9.5). ESP-IDF only — Arduino is **not** supported.

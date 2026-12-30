@@ -34,6 +34,11 @@ void DdpLightEffect::on_data(size_t offset_px, const uint8_t* pixels,
                               PixelFormat format, size_t pixel_count) {
   // UDP TASK CONTEXT - no ESPHome APIs allowed!
 
+  // Ignore incoming packets when effect isn't active and auto_start is disabled
+  if (!active_.load(std::memory_order_acquire) && !auto_start_) {
+    return;
+  }
+
   // Allocate buffer if not yet initialized
   if (!frame_buffer_ && frame_pixels_ > 0) {
     frame_buffer_ = allocator_.allocate(frame_pixels_ * 4);  // RGBW
@@ -74,6 +79,9 @@ void DdpLightEffect::on_data(size_t offset_px, const uint8_t* pixels,
 
 void DdpLightEffect::on_push() {
   // UDP TASK CONTEXT - just set atomic flag
+  if (!active_.load(std::memory_order_acquire) && !auto_start_) {
+    return;
+  }
   frame_ready_.store(true, std::memory_order_release);
 }
 
@@ -96,6 +104,69 @@ const char* DdpLightEffect::get_name() const {
   return get_cstr(name_);
 }
 
+void DdpLightEffect::init_strip_() {
+  int num_leds = 0;
+  if (get_dimensions(&num_leds, nullptr)) {
+    frame_pixels_ = (size_t)num_leds;
+  }
+
+  auto *it = get_addressable_();
+  if (it) {
+    auto traits = it->get_traits();
+    supports_white_ = traits.supports_color_mode(light::ColorMode::RGB_WHITE);
+  }
+}
+
+void DdpLightEffect::setup() {
+  init_strip_();
+}
+
+bool DdpLightEffect::loop() {
+  // MAIN THREAD CONTEXT (called from DdpComponent::loop())
+
+  // Restore previous light state outside LightState::loop() to avoid re-entrancy
+  if (pending_restore_) {
+    pending_restore_ = false;
+    if (this->state_ != nullptr) {
+      const char* restore_effect = prev_effect_name_.empty() ? "None" : prev_effect_name_.c_str();
+      ESP_LOGD(TAG, "DDP stream %u timed out after %" PRIu32 "ms, restoring '%s' (was %s)",
+               stream_id_, timeout_ms_, restore_effect, was_on_ ? "ON" : "OFF");
+      auto call = this->state_->make_call();
+      call.set_effect(restore_effect);
+      if (!was_on_) {
+        call.set_state(false);
+      }
+      call.perform();
+    }
+    return false;
+  }
+
+  // Auto-activate effect when a DDP frame arrives while inactive
+  if (auto_start_ && !active_.load(std::memory_order_acquire) &&
+      frame_ready_.load(std::memory_order_acquire) && this->state_ != nullptr) {
+    if (frame_pixels_ == 0) {
+      init_strip_();
+    }
+    was_on_ = this->state_->current_values.is_on();
+    prev_effect_name_ = get_cstr(this->state_->get_effect_name());
+    auto_starting_ = true;
+    auto_started_ = true;
+
+    ESP_LOGD(TAG, "DDP stream %u received frame, auto-starting effect '%s' (prev '%s', was %s)",
+             stream_id_, get_name(),
+             prev_effect_name_.empty() ? "None" : prev_effect_name_.c_str(),
+             was_on_ ? "ON" : "OFF");
+
+    auto call = this->state_->make_call();
+    call.set_state(true);
+    call.set_effect(get_name());
+    call.perform();
+    return true;
+  }
+
+  return false;
+}
+
 // -------- AddressableLightEffect interface --------
 
 void DdpLightEffect::start() {
@@ -103,36 +174,37 @@ void DdpLightEffect::start() {
 
   // Note: Renderer registration happens at codegen time (in Python __init__.py)
   // so that DdpComponent::setup() has complete renderer info for mDNS
+  init_strip_();
 
-  // Calculate frame buffer size from LED count
-  int num_leds = 0;
-  if (get_dimensions(&num_leds, nullptr)) {
-    frame_pixels_ = (size_t)num_leds;
-  }
-
-  // Reset frame and timeout state on start
-  frame_ready_.store(false, std::memory_order_release);
-  last_frame_ms_ = 0;
-  // When timeout is enabled, start in fallback state so normal light color
-  // shows immediately until the first DDP frame arrives.
-  timed_out_ = (timeout_ms_ > 0);
-  fallback_color_applied_ = false;
-
-  // Detect strip capability for white channel
-  auto *it = get_addressable_();
-  if (it) {
-    auto traits = it->get_traits();
-    supports_white_ = traits.supports_color_mode(light::ColorMode::RGB_WHITE);
-    ESP_LOGI(TAG, "Started DDP light effect '%s' for stream %u (%d LEDs, %s strip)",
-             get_name(), stream_id_, num_leds, supports_white_ ? "RGBW" : "RGB");
+  if (auto_starting_) {
+    // Preserve the pending frame that triggered auto-start
+    auto_starting_ = false;
+    timed_out_ = false;
+    last_frame_ms_ = millis();
   } else {
-    ESP_LOGI(TAG, "Started DDP light effect '%s' for stream %u (%d LEDs)",
-             get_name(), stream_id_, num_leds);
+    auto_started_ = false;
+    frame_ready_.store(false, std::memory_order_release);
+    last_frame_ms_ = 0;
+    // When timeout is enabled, start in fallback state so normal light color
+    // shows immediately until the first DDP frame arrives.
+    timed_out_ = (timeout_ms_ > 0);
   }
+  pending_restore_ = false;
+  fallback_color_applied_ = false;
+  active_.store(true, std::memory_order_release);
+
+  ESP_LOGI(TAG, "Started DDP light effect '%s' for stream %u (%zu LEDs, %s strip)",
+           get_name(), stream_id_, frame_pixels_, supports_white_ ? "RGBW" : "RGB");
 }
 
 void DdpLightEffect::stop() {
   // Note: We don't unregister since registration is permanent (happens at codegen time)
+  active_.store(false, std::memory_order_release);
+  auto_starting_ = false;
+  auto_started_ = false;
+  pending_restore_ = false;
+  frame_ready_.store(false, std::memory_order_release);
+
   ESP_LOGI(TAG, "Stopped DDP light effect '%s' for stream %u", get_name(), stream_id_);
 
   // Free frame buffer (RGBW = 4 bytes per pixel)
@@ -158,11 +230,19 @@ void DdpLightEffect::apply(light::AddressableLight& it, const Color& current_col
     if (!timed_out_ && (now - last_frame_ms_) >= timeout_ms_) {
       timed_out_ = true;
       fallback_color_applied_ = false;
+      if (auto_started_) {
+        pending_restore_ = true;
+        if (parent_ != nullptr) {
+          parent_->enable_loop();
+        }
+        return;
+      }
       ESP_LOGD(TAG, "DDP stream %u timed out after %" PRIu32 "ms, reverting to light color",
                stream_id_, timeout_ms_);
     }
 
-    if (timed_out_ && (!fallback_color_applied_ || current_color != last_fallback_color_)) {
+    if (timed_out_ && !auto_started_ &&
+        (!fallback_color_applied_ || current_color != last_fallback_color_)) {
       it.all() = current_color;
       it.schedule_show();
       last_fallback_color_ = current_color;

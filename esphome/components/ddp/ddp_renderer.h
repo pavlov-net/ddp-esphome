@@ -75,6 +75,13 @@ class DdpRenderer {
   // Get renderer's name for logging
   virtual const char* get_name() const = 0;
 
+  // Optional main-thread lifecycle hook called once from DdpComponent::setup()
+  virtual void setup() {}
+
+  // Optional main-thread loop hook called from DdpComponent::loop()
+  // Returns true if the renderer had activity (keeps DdpComponent loop awake)
+  virtual bool loop() { return false; }
+
 #ifdef DDP_METRICS
   // Get renderer metrics (optional, returns nullptr if not implemented)
   // Called from main thread during metrics logging
