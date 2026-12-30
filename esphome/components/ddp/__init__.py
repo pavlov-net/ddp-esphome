@@ -3,25 +3,18 @@
 
 from esphome import codegen as cg
 import esphome.config_validation as cv
-from esphome.components.light.effects import register_addressable_effect
-from esphome.components.light.types import AddressableLightEffect
-from esphome.const import CONF_ID, CONF_NAME, CONF_PORT, CONF_TIMEOUT
+from esphome.const import CONF_ID, CONF_PORT
 
 CODEOWNERS = ["@stuartparmenter"]
 DEPENDENCIES = ["network"]
-AUTO_LOAD = ["light"]
 
 ddp_ns = cg.esphome_ns.namespace("ddp")
 DdpComponent = ddp_ns.class_("DdpComponent", cg.Component)
-DdpLightEffect = ddp_ns.class_("DdpLightEffect", AddressableLightEffect)
 
 # Configuration keys
-CONF_DDP_ID = "ddp_id"
-CONF_STREAM = "stream"
 CONF_METRICS = "metrics"
-CONF_AUTO_START = "auto_start"
 
-# Shared stream ID registry (used by ddp_canvas and ddp_light_effect)
+# Shared stream ID registry (used by ddp_canvas and ddp_light)
 _used_stream_ids = set()
 _next_auto_stream_id = 2
 
@@ -30,7 +23,7 @@ def register_stream_id(stream_id):
     """Register an explicitly specified stream ID."""
     if stream_id in _used_stream_ids:
         raise cv.Invalid(
-            f"Duplicate DDP stream ID {stream_id}! Each stream ID must be unique across all ddp_canvas and ddp_light_effect components."
+            f"Duplicate DDP stream ID {stream_id}! Each stream ID must be unique across all ddp_canvas and ddp_light components."
         )
     _used_stream_ids.add(stream_id)
 
@@ -86,40 +79,3 @@ async def to_code(config):
     # Define DDP_METRICS build flag if metrics are enabled
     if config[CONF_METRICS]:
         cg.add_build_flag("-DDDP_METRICS")
-
-
-# Register ddp_light_effect as an addressable light effect
-@register_addressable_effect(
-    "ddp_light_effect",
-    DdpLightEffect,
-    "DDP Stream",
-    {
-        cv.GenerateID(CONF_DDP_ID): cv.use_id(DdpComponent),
-        cv.Optional(CONF_STREAM): cv.int_range(
-            min=1, max=249
-        ),  # Optional - auto-generates if not specified
-        cv.Optional(CONF_TIMEOUT, default="0s"): cv.positive_time_period_milliseconds,
-        cv.Optional(CONF_AUTO_START, default=False): cv.boolean,
-    },
-)
-async def ddp_light_effect_to_code(config, effect_id):
-    """Register a light effect renderer"""
-    parent = await cg.get_variable(config[CONF_DDP_ID])
-
-    # Auto-generate stream ID if not specified (using shared registry)
-    if CONF_STREAM in config:
-        stream_id = config[CONF_STREAM]
-        register_stream_id(stream_id)
-    else:
-        stream_id = allocate_stream_id()
-
-    effect = cg.new_Pvariable(effect_id, config[CONF_NAME])
-    cg.add(effect.set_parent(parent))
-    cg.add(effect.set_stream_id(stream_id))
-    cg.add(effect.set_timeout(config[CONF_TIMEOUT]))
-    cg.add(effect.set_auto_start(config[CONF_AUTO_START]))
-
-    # Register with parent DDP component
-    cg.add(parent.register_renderer(effect))
-
-    return effect

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 # Test configuration for new modular DDP architecture
-# Tests: ddp core component + ddp_light_effect renderer (RGBW LEDs)
+# Tests: ddp core component + standalone ddp_light renderer (RGBW LEDs)
 
 esphome:
   name: ddp-test-light-rgbw
@@ -21,13 +21,21 @@ wifi:
 
 external_components:
   - source: github://stuartparmenter/ddp-esphome@main
-    components: [ddp]
+    components: [ddp, ddp_light]
     refresh: 0s
 
 # Core DDP component - handles UDP reception and protocol
 ddp:
   id: ddp_server
   port: 4048
+
+# Standalone DDP light binding (no effect entry needed)
+ddp_light:
+  - id: rgbw_ddp
+    ddp_id: ddp_server
+    light_id: rgbw_strip
+    stream: 1
+    timeout: 5s  # 0s = hold last frame
 
 # RGBW LED strip configuration
 light:
@@ -39,12 +47,3 @@ light:
     rmt_channel: 0
     chipset: SK6812
     name: "RGBW LED Strip"
-    effects:
-      - ddp_light_effect:
-          name: "DDP RGBW Stream"
-          ddp_id: ddp_server
-          stream: 1
-          # Optional: revert to normal light color after idle period (0s = hold last frame)
-          timeout: 5s
-          # Optional: auto-activate when DDP packets arrive and restore previous state on timeout
-          auto_start: true
