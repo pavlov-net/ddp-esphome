@@ -21,7 +21,7 @@ wifi:
 
 external_components:
   - source: github://stuartparmenter/ddp-esphome@main
-    components: [ddp, ddp_canvas]
+    components: [ddp, ddp_canvas, ddp_light]
     refresh: 0s
 
 # Core DDP component - handles UDP reception and protocol
@@ -40,6 +40,13 @@ ddp_canvas:
     back_buffers: 2
 
 # LED strip - same stream mirrored to LEDs!
+ddp_light:
+  - id: ambient_ddp
+    ddp_id: ddp_server
+    light_id: ambient_leds
+    stream: 1          # Same stream 1!
+    timeout: 5s
+
 light:
   - platform: esp32_rmt_led_strip
     id: ambient_leds
@@ -49,11 +56,6 @@ light:
     rmt_channel: 0
     chipset: WS2812
     name: "Ambient LEDs"
-    effects:
-      - ddp_light_effect:
-          name: "DDP Mirror"
-          ddp_id: ddp_server
-          stream: 1          # Same stream 1!
 
 # LVGL setup
 lvgl:

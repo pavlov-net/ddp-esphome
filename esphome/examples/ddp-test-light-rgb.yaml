@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 # Test configuration for new modular DDP architecture
-# Tests: ddp core component + ddp_light_effect renderer (RGB LEDs)
+# Tests: ddp core component + standalone ddp_light renderer (RGB LEDs)
 
 esphome:
   name: ddp-test-light-rgb
@@ -21,13 +21,21 @@ wifi:
 
 external_components:
   - source: github://stuartparmenter/ddp-esphome@main
-    components: [ddp]
+    components: [ddp, ddp_light]
     refresh: 0s
 
 # Core DDP component - handles UDP reception and protocol
 ddp:
   id: ddp_server
   port: 4048
+
+# Standalone DDP light binding (no effect entry needed)
+ddp_light:
+  - id: led_ddp
+    ddp_id: ddp_server
+    light_id: led_strip
+    stream: 1
+    timeout: 5s  # 0s = hold last frame
 
 # LED strip configuration
 light:
@@ -39,8 +47,3 @@ light:
     rmt_channel: 0
     chipset: WS2812
     name: "LED Strip"
-    effects:
-      - ddp_light_effect:
-          name: "DDP Stream"
-          ddp_id: ddp_server
-          stream: 1
