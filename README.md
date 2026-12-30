@@ -15,7 +15,7 @@ This repository provides a modular set of ESPHome components:
 
 - **`ddp`**: Core UDP server that receives DDP packets and dispatches to renderers
 - **`ddp_canvas`**: LVGL canvas renderer with triple-buffering support
-- **`ddp_light`**: Standalone AddressableLight renderer for RGB/RGBW LED strips (always listens for DDP packets without requiring an effect entry; supports optional `timeout` to restore the previous light state when packets stop)
+- **`ddp_light`**: Standalone AddressableLight renderer for RGB/RGBW LED strips (always listens for DDP packets without requiring an effect entry; supports optional `timeout` and persisted `enabled_switch`)
 - **`media_proxy_control`**: WebSocket client for orchestrating media playback (images, videos, etc.) via the [media-proxy server](https://github.com/stuartparmenter/media-proxy)
 
 > Requires **ESPHome 2026.4.0 or newer** (which bundles LVGL 9.5). ESP-IDF only — Arduino is **not** supported.
@@ -30,6 +30,27 @@ The `ddp` component can be used independently with any system that sends DDP pac
 - **[WLEDVideoSync](https://github.com/Aircoookie/WLED/wiki/UDP-Realtime-Control#videosync)** - Though compatibility hasn't been extensively tested.
 
 You only need `media_proxy_control` if you want to use the companion media proxy server for video processing and WebSocket orchestration.
+
+#### Standalone `ddp_light` Example
+
+```yaml
+external_components:
+  - source: github://stuartparmenter/ddp-esphome@main
+    components: [ddp, ddp_light]
+
+ddp:
+  id: ddp_server
+  port: 4048
+
+ddp_light:
+  - id: strip_ddp
+    ddp_id: ddp_server
+    light_id: my_strip
+    stream: 1
+    timeout: 3s            # Optional: restore previous state after idle period (default: 0s)
+    enabled_switch:        # Optional: persisted switch to allow/ignore incoming DDP packets
+      name: "DDP"          # Default restore_mode: RESTORE_DEFAULT_ON (saved in NVS)
+```
 
 ### Pixel Format Notes
 

@@ -36,6 +36,8 @@ ddp_light:
     light_id: rgbw_strip
     stream: 1
     timeout: 5s  # 0s = hold last frame
+    enabled_switch:
+      name: "DDP"  # Optional: allow/ignore incoming DDP packets (saved in NVS)
 
 # RGBW LED strip configuration
 light:

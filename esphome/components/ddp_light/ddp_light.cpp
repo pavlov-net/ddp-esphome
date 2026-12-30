@@ -38,6 +38,26 @@ void DdpLight::free_buffer_() {
   }
 }
 
+void DdpLight::set_enabled(bool enabled) {
+  enabled_.store(enabled, std::memory_order_release);
+  if (!enabled) {
+    frame_ready_.store(false, std::memory_order_release);
+    if (ddp_active_) {
+      restore_light_();
+    }
+  }
+}
+
+void DdpLight::restore_light_() {
+  ddp_active_ = false;
+  if (light_state_) {
+    auto call = light_state_->make_call();
+    call.set_state(was_on_);
+    call.perform();
+  }
+  free_buffer_();
+}
+
 void DdpLight::setup() {
   init_strip_();
   ESP_LOGI(TAG, "Initialized DDP light '%s' for stream %u (%zu LEDs, %s, timeout=%" PRIu32 "ms)",
@@ -57,6 +77,10 @@ void DdpLight::dump_config() {
 void DdpLight::on_data(size_t offset_px, const uint8_t* pixels,
                        PixelFormat format, size_t pixel_count) {
   // UDP TASK CONTEXT - no ESPHome APIs allowed!
+
+  if (!enabled_.load(std::memory_order_acquire)) {
+    return;
+  }
 
   if (!frame_buffer_ && frame_pixels_ > 0) {
     frame_buffer_ = allocator_.allocate(frame_pixels_ * 4);  // RGBW
@@ -87,6 +111,9 @@ void DdpLight::on_data(size_t offset_px, const uint8_t* pixels,
 
 void DdpLight::on_push() {
   // UDP TASK CONTEXT - just set atomic flag
+  if (!enabled_.load(std::memory_order_acquire)) {
+    return;
+  }
   frame_ready_.store(true, std::memory_order_release);
 }
 
@@ -146,16 +173,9 @@ bool DdpLight::renderer_loop() {
 
   if (ddp_active_ && timeout_ms_ > 0) {
     if ((now - last_frame_ms_) >= timeout_ms_) {
-      ddp_active_ = false;
       ESP_LOGD(TAG, "DDP stream %u timed out after %" PRIu32 "ms, restoring light (%s)",
                stream_id_, timeout_ms_, was_on_ ? "ON" : "OFF");
-
-      if (light_state_) {
-        auto call = light_state_->make_call();
-        call.set_state(was_on_);
-        call.perform();
-      }
-      free_buffer_();
+      restore_light_();
       return false;
     }
     // Keep DdpComponent::loop() awake until timeout expires
@@ -163,6 +183,23 @@ bool DdpLight::renderer_loop() {
   }
 
   return false;
+}
+
+// -------- DdpLightEnabledSwitch --------
+
+void DdpLightEnabledSwitch::setup() {
+  bool initial_state = this->get_initial_state_with_restore_mode().value_or(true);
+  if (parent_) {
+    parent_->set_enabled(initial_state);
+  }
+  this->publish_state(initial_state);
+}
+
+void DdpLightEnabledSwitch::write_state(bool state) {
+  if (parent_) {
+    parent_->set_enabled(state);
+  }
+  this->publish_state(state);
 }
 
 }  // namespace ddp
